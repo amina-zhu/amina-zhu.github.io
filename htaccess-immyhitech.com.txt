@@ -1,0 +1,89 @@
+# ==========================================================================
+# immyhitech.com  ——  网址规范化修复（最高优先级）
+# --------------------------------------------------------------------------
+# 放哪里：上传到 immyhitech.com 的网站根目录，并【改名成 .htaccess】
+#         注意：文件名就是 .htaccess，前面有个点，没有 .txt
+#         位置：public_html/ 里面，和 index.php 同级
+#
+# --------------------------------------------------------------------------
+# 为什么必须做 —— 2026-10-01 对线上真实测得的两个问题：
+#
+# 【问题 1】www 和非 www 两个版本并存，互不跳转
+#   http://immyhitech.com/        -> 301 -> https://immyhitech.com/
+#   http://www.immyhitech.com/    -> 301 -> https://www.immyhitech.com/
+#   https://immyhitech.com/       -> 200 OK   ← 直接返回网页
+#   https://www.immyhitech.com/   -> 200 OK   ← 直接返回网页
+#
+# 【问题 2】重复斜杠：同一页面在 // 版本上也返回 200，且不跳转
+#   https://www.immyhitech.com//Grain-Machines.html   -> 200, 无跳转, 30585 字节
+#   https://www.immyhitech.com/Grain-Machines.html    -> 200, 无跳转, 30585 字节
+#   （两个网址内容一模一样，彼此不跳转）
+#
+# 你的 sitemap.xml 里 1,258 条 URL **全部**是双斜杠版本，等于主动向 Google
+# 提交了 1,258 条重复网址。这是 GSC 里 660 条「已抓取 - 尚未编入索引」
+# 和 22 条「重复网页，用户未选定规范网页」的主要来源。
+#
+# 加上全站没有 canonical 标签（实测 50/50 页缺失），同一个页面最多可以同时
+# 存在于 4 个网址上：
+#   https://immyhitech.com/page
+#   https://www.immyhitech.com/page
+#   https://www.immyhitech.com//page
+#   http://[两种主机]/page
+#
+# 这三条规则把上面全部收敛到唯一一个网址。
+# ==========================================================================
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # --- 规则 1：合并重复斜杠      /a//b   ->   /a/b
+  # %1 = 重复斜杠之前的部分，%2 = 之后的部分
+  RewriteCond %{REQUEST_URI} ^(.*?)//+(.*)$
+  RewriteRule ^ %1/%2 [R=301,L]
+
+  # --- 规则 2：强制 https
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^(.*)$ https://www.immyhitech.com/$1 [R=301,L]
+
+  # --- 规则 3：强制 www         <<< 核心规则
+  RewriteCond %{HTTP_HOST} ^immyhitech\.com$ [NC]
+  RewriteRule ^(.*)$ https://www.immyhitech.com/$1 [R=301,L]
+
+  # 规则顺序不能颠倒：先合并斜杠，再判断 https，最后判断 www。
+  # 三条都用 R=301（永久跳转），权重才会传递过去。
+  # 【绝对不要改成 302】302 是临时跳转，Google 不会合并权重。
+</IfModule>
+
+# --------------------------------------------------------------------------
+# 上传后怎么验证（照着做，三条都要通过）
+#
+# 1) 不带 www 应该跳到带 www：
+#      https://immyhitech.com/              → https://www.immyhitech.com/
+#
+# 2) 双斜杠应该被合并：
+#      https://www.immyhitech.com//Grain-Machines.html
+#                                           → https://www.immyhitech.com/Grain-Machines.html
+#
+# 3) 正常页面不能受影响（这条最重要，确认没改坏）：
+#      https://www.immyhitech.com/Grain-Machines.html   → 正常打开
+#
+# 如果第 3 条打不开了，立刻把 .htaccess 删掉，网站会马上恢复。
+# --------------------------------------------------------------------------
+# 验证通过后再去 GSC：
+#   1) 「站点地图」里删掉那 2 条乱码记录
+#   2) 上传修好的 sitemap.xml 后，提交 https://www.immyhitech.com/sitemap.xml
+#   3) 几天后回「网页」报告看「重复网页」数量是否下降
+# --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# 如果 immy.cn 和 immyhitech.com 指向同一台主机的同一个根目录，
+# 把 immy.cn 的跳转也加在这里（放在规则 3 后面）：
+#
+#   RewriteCond %{HTTP_HOST} ^(www\.)?immy\.cn$ [NC]
+#   RewriteRule ^(.*)$ https://www.immyhitech.com/$1 [R=301,L]
+#
+# 如果 immy.cn 是独立主机，就用 deploy/htaccess-immy.cn.txt 那个文件。
+#
+# 注：2026-10-01 实测 immy.cn 目前 SSL 握手失败、服务器无响应，
+#     在合并之前要先确认它本身还能访问，否则跳转规则也无从生效。
+# --------------------------------------------------------------------------

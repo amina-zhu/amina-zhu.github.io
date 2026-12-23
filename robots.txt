@@ -1,0 +1,19 @@
+# robots.txt for www.immyhitech.com
+# Upload to the site root, next to index.html.
+
+User-agent: *
+Allow: /
+
+# Internal form handler - no search value
+Disallow: /Feedback/
+
+# Session and tracking parameters create duplicate URLs
+Disallow: /*?s=
+Disallow: /*&
+Disallow: /search
+
+# Product images are an asset - let them be crawled
+User-agent: Googlebot-Image
+Allow: /
+
+Sitemap: https://www.immyhitech.com/sitemap.xml
